@@ -1,6 +1,11 @@
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.Scanner;
+import java.io.*;
+import java.nio.file.*;
+import javax.swing.JFileChooser;
 
-import java.util.*;
-
+// USER CLASS
 class User {
     String name;
 
@@ -9,43 +14,108 @@ class User {
     }
 
     void login() {
-        System.out.println("Welcome " + name);
+        System.out.println("\nWelcome, " + name);
     }
 }
 
+// DOCUMENT CLASS
 class Document {
     int id;
     String title;
+    File file;
 
-    Document(int id, String title) {
+    Document(int id, File file) {
         this.id = id;
-        this.title = title;
+        this.title = file.getName();
+        this.file = file;
     }
 
-    void upload() {
-        System.out.println(title + " uploaded successfully!");
-    }
+    boolean upload() {
+        try {
+            File folder = new File("DMS_Uploads");
 
-    void download() {
-        System.out.println("Downloading: " + title);
+            if (!folder.exists() && !folder.mkdirs()) {
+                System.out.println("Upload Error: Unable to create upload folder.");
+                return false;
+            }
+
+            File destination = new File(
+                    folder, id + "_" + title);
+
+            Files.copy(
+                    file.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING);
+
+            file = destination;
+
+            System.out.println("Document uploaded successfully!");
+            return true;
+
+        } catch (IOException e) {
+            System.out.println("Upload Error: " + e.getMessage());
+            return false;
+        }
     }
 
     void show() {
-        System.out.println("ID: " + id + " | Title: " + title);
+        System.out.println(
+                "ID: " + id + " | Name: " + title);
+    }
+
+    void download() {
+        try {
+            if (!file.exists()) {
+                System.out.println("File not found!");
+                return;
+            }
+
+            JFileChooser chooser = new JFileChooser();
+            chooser.setSelectedFile(new File(title));
+
+            int result = chooser.showSaveDialog(null);
+
+            if (result == JFileChooser.APPROVE_OPTION) {
+
+                File destination = chooser.getSelectedFile();
+
+                Files.copy(
+                        file.toPath(),
+                        destination.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING);
+
+                System.out.println("Download successful!");
+
+            } else {
+                System.out.println("Download cancelled!");
+            }
+
+        } catch (IOException e) {
+            System.out.println("Download Error: " + e.getMessage());
+        }
     }
 }
 
+// FACTORY DESIGN PATTERN
 class DocumentFactory {
-    static Document createDocument(int id, String title) {
-        return new Document(id, title);
+
+    static Document createDocument(int id, File file) {
+        return new Document(id, file);
     }
 }
 
+// MAIN CLASS
 public class DMSMain {
+
     public static void main(String[] args) {
 
         Scanner sc = new Scanner(System.in);
+
         ArrayList<Document> documents = new ArrayList<>();
+
+        System.out.println("================================");
+        System.out.println(" DOCUMENT MANAGEMENT SYSTEM");
+        System.out.println("================================");
 
         System.out.print("Enter your name: ");
         String name = sc.nextLine();
@@ -56,77 +126,147 @@ public class DMSMain {
         int choice;
 
         do {
-            System.out.println("\n--- DOCUMENT MANAGEMENT SYSTEM ---");
+            System.out.println("\n========== DMS MENU ==========");
             System.out.println("1. Upload Document");
             System.out.println("2. View Documents");
             System.out.println("3. Download Document");
             System.out.println("4. Delete Document");
             System.out.println("5. Exit");
 
-            System.out.print("Enter choice: ");
+            System.out.print("\nEnter your choice: ");
             choice = sc.nextInt();
             sc.nextLine();
 
             switch (choice) {
 
+                // UPLOAD
                 case 1:
+
                     System.out.print("Enter Document ID: ");
                     int id = sc.nextInt();
                     sc.nextLine();
 
-                    System.out.print("Enter Document Title: ");
-                    String title = sc.nextLine();
+                    boolean duplicate = false;
 
-                    Document d = DocumentFactory.createDocument(id, title);
-
-                    documents.add(d);
-                    d.upload();
-                    break;
-
-                case 2:
-                    if (documents.isEmpty()) {
-                        System.out.println("No documents found!");
-                    } else {
-                        for (Document doc : documents) {
-                            doc.show();
+                    for (Document d : documents) {
+                        if (d.id == id) {
+                            duplicate = true;
+                            break;
                         }
                     }
+
+                    if (duplicate) {
+                        System.out.println("ID already exists!");
+                        break;
+                    }
+
+                    JFileChooser chooser = new JFileChooser();
+
+                    int result = chooser.showOpenDialog(null);
+
+                    if (result == JFileChooser.APPROVE_OPTION) {
+
+                        File selectedFile = chooser.getSelectedFile();
+
+                        Document doc = DocumentFactory.createDocument(
+                                id, selectedFile);
+
+                        doc.upload();
+
+                        if (doc.file.exists()) {
+                            documents.add(doc);
+                        }
+
+                    } else {
+                        System.out.println("Upload cancelled!");
+                    }
+
                     break;
 
+                // VIEW
+                case 2:
+
+                    if (documents.isEmpty()) {
+                        System.out.println("No documents available!");
+                    } else {
+                        System.out.println("\nUploaded Documents:");
+
+                        for (Document d : documents) {
+                            d.show();
+                        }
+                    }
+
+                    break;
+
+                // DOWNLOAD
                 case 3:
+
                     System.out.print("Enter Document ID: ");
-                    int searchId = sc.nextInt();
+                    int downloadId = sc.nextInt();
 
                     boolean found = false;
 
-                    for (Document doc : documents) {
-                        if (doc.id == searchId) {
-                            doc.download();
+                    for (Document d : documents) {
+
+                        if (d.id == downloadId) {
+                            d.download();
                             found = true;
                             break;
                         }
                     }
 
-                    if (!found)
+                    if (!found) {
                         System.out.println("Document not found!");
+                    }
+
                     break;
 
+                // DELETE
                 case 4:
+
                     System.out.print("Enter Document ID: ");
                     int deleteId = sc.nextInt();
 
-                    boolean removed = documents.removeIf(
-                            doc -> doc.id == deleteId);
+                    boolean deleted = false;
 
-                    System.out.println(
-                            removed ? "Document deleted!" : "Document not found!");
+                    Iterator<Document> iterator = documents.iterator();
+
+                    while (iterator.hasNext()) {
+
+                        Document d = iterator.next();
+
+                        if (d.id == deleteId) {
+
+                            if (d.file.delete()) {
+                                iterator.remove();
+                                deleted = true;
+                                System.out.println(
+                                        "Document deleted successfully!");
+                            } else {
+                                System.out.println(
+                                        "Unable to delete file!");
+                            }
+
+                            break;
+                        }
+                    }
+
+                    if (!deleted) {
+                        System.out.println("Document not found!");
+                    }
+
                     break;
 
+                // EXIT
                 case 5:
-                    System.out.println("Thank you for using DMS!");
+
+                    System.out.println(
+                            "\nThank you for using DMS!");
+
                     break;
 
                 default:
+
                     System.out.println("Invalid choice!");
             }
 
