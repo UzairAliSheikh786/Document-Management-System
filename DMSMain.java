@@ -1,273 +1,421 @@
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.Scanner;
-import java.io.File;
+import java.io.Console;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.Scanner;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 import javax.swing.JFileChooser;
 
-// USER CLASS
-class User {
-    String name;
+/**
+ * A small local Document Management System.
+ *
+ * Features:
+ * - Local account registration and login with PBKDF2 password hashing.
+ * - Persistent document metadata and file storage.
+ * - Upload, list, download and delete documents.
+ *
+ * This is an educational, single-machine application. It is not a
+ * multi-user network service and does not replace OS-level file permissions,
+ * backups, malware scanning or a production identity-management system.
+ */
+public class DMSMain {
+    private static final Path DATA_DIR = Paths.get("DMS_Data");
+    private static final Path DOCUMENTS_DIR = DATA_DIR.resolve("documents");
+    private static final Path USERS_FILE = DATA_DIR.resolve("users.properties");
+    private static final Path DOCUMENTS_FILE = DATA_DIR.resolve("documents.properties");
 
-    User(String name) {
-        this.name = name;
-    }
+    private static final int PBKDF2_ITERATIONS = 120_000;
+    private static final int SALT_LENGTH = 16;
+    private static final int HASH_LENGTH = 32;
+    private static final long MAX_FILE_SIZE = 25L * 1024L * 1024L;
 
-    void login() {
-        // This is a welcome message, not real authentication.
-        System.out.println("\nWelcome, " + name);
-    }
-}
+    private final Scanner scanner = new Scanner(System.in);
+    private final Properties users = new Properties();
+    private final Properties documents = new Properties();
+    private String currentUser;
 
-// DOCUMENT CLASS
-class Document {
-    int id;
-    String title;
-    File file;
-
-    Document(int id, File file) {
-        this.id = id;
-        this.title = file.getName();
-        this.file = file;
-    }
-
-    boolean upload() {
+    public static void main(String[] args) {
         try {
-            if (!file.isFile() || !file.canRead()) {
-                System.out.println("Upload Error: Selected file is not readable.");
-                return false;
-            }
-
-            File folder = new File("DMS_Uploads");
-
-            if (!folder.exists() && !folder.mkdirs()) {
-                System.out.println("Upload Error: Unable to create upload folder.");
-                return false;
-            }
-
-            File destination = new File(folder, id + "_" + title);
-
-            // Do not silently overwrite an existing uploaded document.
-            if (destination.exists()) {
-                System.out.println("Upload Error: A document with this ID and name already exists.");
-                return false;
-            }
-
-            Files.copy(file.toPath(), destination.toPath());
-            file = destination;
-
-            System.out.println("Document uploaded successfully!");
-            return true;
-
+            new DMSMain().start();
         } catch (IOException e) {
-            System.out.println("Upload Error: " + e.getMessage());
-            return false;
+            System.out.println("Unable to start DMS: " + e.getMessage());
         }
     }
 
-    void show() {
-        System.out.println("ID: " + id + " | Name: " + title);
+    private void start() throws IOException {
+        Files.createDirectories(DOCUMENTS_DIR);
+        loadProperties();
+
+        System.out.println("====================================");
+        System.out.println("     DOCUMENT MANAGEMENT SYSTEM");
+        System.out.println("====================================");
+
+        if (!authenticate()) {
+            System.out.println("Goodbye.");
+            return;
+        }
+
+        int choice;
+        do {
+            printMenu();
+            choice = readInteger("Choose an option: ");
+
+            switch (choice) {
+                case 1:
+                    uploadDocument();
+                    break;
+                case 2:
+                    listDocuments();
+                    break;
+                case 3:
+                    downloadDocument();
+                    break;
+                case 4:
+                    deleteDocument();
+                    break;
+                case 5:
+                    System.out.println("Logged out. Thank you for using DMS.");
+                    break;
+                default:
+                    System.out.println("Invalid choice. Select 1 to 5.");
+            }
+        } while (choice != 5);
     }
 
-    void download() {
+    private void loadProperties() throws IOException {
+        if (Files.exists(USERS_FILE)) {
+            try (java.io.InputStream in = Files.newInputStream(USERS_FILE)) {
+                users.load(in);
+            }
+        }
+        if (Files.exists(DOCUMENTS_FILE)) {
+            try (java.io.InputStream in = Files.newInputStream(DOCUMENTS_FILE)) {
+                documents.load(in);
+            }
+        }
+    }
+
+    private boolean authenticate() throws IOException {
+        while (true) {
+            System.out.println("\n1. Register");
+            System.out.println("2. Login");
+            System.out.println("3. Exit");
+            int choice = readInteger("Choose: ");
+
+            if (choice == 3) {
+                return false;
+            }
+            if (choice != 1 && choice != 2) {
+                System.out.println("Invalid choice.");
+                continue;
+            }
+
+            String username = readLine("Username: ").toLowerCase(Locale.ROOT);
+            if (!isValidUsername(username)) {
+                System.out.println("Use 3-32 characters: letters, numbers, dot, dash or underscore.");
+                continue;
+            }
+
+            char[] password = readPassword("Password: ");
+            try {
+                if (choice == 1) {
+                    if (users.containsKey(userKey(username))) {
+                        System.out.println("That username already exists.");
+                        continue;
+                    }
+                    if (password.length < 8) {
+                        System.out.println("Password must contain at least 8 characters.");
+                        continue;
+                    }
+
+                    byte[] salt = new byte[SALT_LENGTH];
+                    new SecureRandom().nextBytes(salt);
+                    byte[] hash = hashPassword(password, salt);
+
+                    users.setProperty(userKey(username) + ".salt", Base64.getEncoder().encodeToString(salt));
+                    users.setProperty(userKey(username) + ".hash", Base64.getEncoder().encodeToString(hash));
+                    saveUsers();
+                    System.out.println("Account created. You can now log in.");
+                } else if (verifyPassword(username, password)) {
+                    currentUser = username;
+                    System.out.println("\nWelcome, " + currentUser + "!");
+                    return true;
+                } else {
+                    System.out.println("Invalid username or password.");
+                }
+            } catch (GeneralSecurityException e) {
+                System.out.println("Authentication error. Please try again.");
+            } finally {
+                java.util.Arrays.fill(password, '\0');
+            }
+        }
+    }
+
+    private boolean verifyPassword(String username, char[] password)
+            throws GeneralSecurityException {
+        String saltText = users.getProperty(userKey(username) + ".salt");
+        String hashText = users.getProperty(userKey(username) + ".hash");
+        if (saltText == null || hashText == null) {
+            return false;
+        }
+        byte[] salt = Base64.getDecoder().decode(saltText);
+        byte[] expected = Base64.getDecoder().decode(hashText);
+        byte[] actual = hashPassword(password, salt);
+        return MessageDigest.isEqual(expected, actual);
+    }
+
+    static byte[] hashPassword(char[] password, byte[] salt) throws GeneralSecurityException {
+        PBEKeySpec spec = new PBEKeySpec(password, salt, PBKDF2_ITERATIONS, HASH_LENGTH * 8);
         try {
-            if (!file.isFile()) {
-                System.out.println("File not found!");
+            SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+            return factory.generateSecret(spec).getEncoded();
+        } finally {
+            spec.clearPassword();
+        }
+    }
+
+    static boolean isValidUsername(String username) {
+        return username != null && username.matches("[A-Za-z0-9_.-]{3,32}");
+    }
+
+    private static String userKey(String username) {
+        return "user." + username;
+    }
+
+    private void saveUsers() throws IOException {
+        try (java.io.OutputStream out = Files.newOutputStream(USERS_FILE)) {
+            users.store(out, "DMS account password hashes - never store plaintext passwords");
+        }
+    }
+
+    private void saveDocuments() throws IOException {
+        try (java.io.OutputStream out = Files.newOutputStream(DOCUMENTS_FILE)) {
+            documents.store(out, "DMS document metadata");
+        }
+    }
+
+    private void uploadDocument() {
+        Path selected = chooseFile(false);
+        if (selected == null) {
+            System.out.println("Upload cancelled.");
+            return;
+        }
+
+        try {
+            Path source = selected.toRealPath();
+            if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS) || !Files.isReadable(source)) {
+                System.out.println("Select a readable regular file.");
+                return;
+            }
+            long size = Files.size(source);
+            if (size <= 0 || size > MAX_FILE_SIZE) {
+                System.out.println("File must be between 1 byte and 25 MB.");
                 return;
             }
 
-            JFileChooser chooser = new JFileChooser();
-            chooser.setSelectedFile(new File(title));
+            int id = nextDocumentId();
+            String originalName = source.getFileName().toString();
+            Path storedFile = DOCUMENTS_DIR.resolve(id + ".blob");
 
-            int result = chooser.showSaveDialog(null);
+            Files.copy(source, storedFile);
+            documents.setProperty("doc." + id + ".name", originalName);
+            documents.setProperty("doc." + id + ".owner", currentUser);
+            documents.setProperty("doc." + id + ".size", Long.toString(size));
+            documents.setProperty("doc." + id + ".uploadedAt", Instant.now().toString());
 
-            if (result == JFileChooser.APPROVE_OPTION) {
-                File destination = chooser.getSelectedFile();
-
-                // Avoid silently replacing a file chosen by the user.
-                if (destination.exists()) {
-                    System.out.println("Download Error: The selected destination already exists. Choose another name or location.");
-                    return;
-                }
-
-                Files.copy(file.toPath(), destination.toPath());
-                System.out.println("Download successful!");
-
-            } else {
-                System.out.println("Download cancelled!");
+            try {
+                saveDocuments();
+            } catch (IOException e) {
+                Files.deleteIfExists(storedFile);
+                throw e;
             }
 
+            System.out.println("Document uploaded. Assigned ID: " + id);
         } catch (IOException e) {
-            System.out.println("Download Error: " + e.getMessage());
+            System.out.println("Upload failed: " + e.getMessage());
         }
     }
-}
 
-// SIMPLE FACTORY
-class DocumentFactory {
-    static Document createDocument(int id, File file) {
-        return new Document(id, file);
+    private void listDocuments() {
+        List<Integer> ids = getOwnedDocumentIds();
+        if (ids.isEmpty()) {
+            System.out.println("No documents found for this account.");
+            return;
+        }
+
+        System.out.println("\nYour documents:");
+        for (int id : ids) {
+            String name = documents.getProperty("doc." + id + ".name", "Unnamed");
+            String size = documents.getProperty("doc." + id + ".size", "Unknown");
+            String date = documents.getProperty("doc." + id + ".uploadedAt", "Unknown");
+            System.out.println("ID: " + id + " | " + name + " | " + size + " bytes | " + date);
+        }
     }
-}
 
-// MAIN CLASS
-public class DMSMain {
+    private void downloadDocument() {
+        int id = readInteger("Document ID to download: ");
+        if (!ownsDocument(id)) {
+            System.out.println("Document not found.");
+            return;
+        }
 
-    private static int readInteger(Scanner sc, String prompt) {
+        Path storedFile = documentPath(id);
+        if (!Files.isRegularFile(storedFile, LinkOption.NOFOLLOW_LINKS)) {
+            System.out.println("Stored document file is missing.");
+            return;
+        }
+
+        String name = documents.getProperty("doc." + id + ".name", "document-" + id);
+        Path destination = chooseSaveLocation(name);
+        if (destination == null) {
+            System.out.println("Download cancelled.");
+            return;
+        }
+
+        try {
+            if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+                System.out.println("Destination already exists. Choose a different name.");
+                return;
+            }
+            Files.copy(storedFile, destination);
+            System.out.println("Downloaded to: " + destination.toAbsolutePath());
+        } catch (IOException e) {
+            System.out.println("Download failed: " + e.getMessage());
+        }
+    }
+
+    private void deleteDocument() {
+        int id = readInteger("Document ID to delete: ");
+        if (!ownsDocument(id)) {
+            System.out.println("Document not found.");
+            return;
+        }
+
+        Path storedFile = documentPath(id);
+        try {
+            Files.deleteIfExists(storedFile);
+            String prefix = "doc." + id + ".";
+            documents.stringPropertyNames().removeIf(key -> key.startsWith(prefix));
+            saveDocuments();
+            System.out.println("Document deleted.");
+        } catch (IOException e) {
+            System.out.println("Delete failed: " + e.getMessage());
+        }
+    }
+
+    private boolean ownsDocument(int id) {
+        return id > 0 && currentUser.equals(documents.getProperty("doc." + id + ".owner"));
+    }
+
+    private List<Integer> getOwnedDocumentIds() {
+        List<Integer> ids = new ArrayList<>();
+        for (String key : documents.stringPropertyNames()) {
+            if (key.startsWith("doc.") && key.endsWith(".owner")
+                    && currentUser.equals(documents.getProperty(key))) {
+                String number = key.substring(4, key.length() - 6);
+                try {
+                    ids.add(Integer.parseInt(number));
+                } catch (NumberFormatException ignored) {
+                    // Ignore malformed metadata entries.
+                }
+            }
+        }
+        ids.sort(Integer::compareTo);
+        return ids;
+    }
+
+    private int nextDocumentId() {
+        int max = 0;
+        for (String key : documents.stringPropertyNames()) {
+            if (key.startsWith("doc.") && key.endsWith(".owner")) {
+                String number = key.substring(4, key.length() - 6);
+                try {
+                    max = Math.max(max, Integer.parseInt(number));
+                } catch (NumberFormatException ignored) {
+                    // Ignore malformed metadata entries.
+                }
+            }
+        }
+        return max + 1;
+    }
+
+    private static Path documentPath(int id) {
+        return DOCUMENTS_DIR.resolve(id + ".blob").normalize();
+    }
+
+    private Path chooseFile(boolean save) {
+        try {
+            JFileChooser chooser = new JFileChooser();
+            int result = save ? chooser.showSaveDialog(null) : chooser.showOpenDialog(null);
+            return result == JFileChooser.APPROVE_OPTION ? chooser.getSelectedFile().toPath() : null;
+        } catch (java.awt.HeadlessException e) {
+            System.out.println("A graphical desktop is required for file selection.");
+            return null;
+        }
+    }
+
+    private Path chooseSaveLocation(String name) {
+        try {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setSelectedFile(new java.io.File(name));
+            int result = chooser.showSaveDialog(null);
+            return result == JFileChooser.APPROVE_OPTION ? chooser.getSelectedFile().toPath() : null;
+        } catch (java.awt.HeadlessException e) {
+            System.out.println("A graphical desktop is required for file download.");
+            return null;
+        }
+    }
+
+    private static boolean isValidUsernameInput(String username) {
+        return isValidUsername(username);
+    }
+
+    private int readInteger(String prompt) {
         while (true) {
             System.out.print(prompt);
-            String input = sc.nextLine().trim();
-
+            String input = scanner.nextLine().trim();
             try {
                 return Integer.parseInt(input);
             } catch (NumberFormatException e) {
-                System.out.println("Invalid input! Please enter a whole number.");
+                System.out.println("Please enter a valid whole number.");
             }
         }
     }
 
-    public static void main(String[] args) {
-        Scanner sc = new Scanner(System.in);
-        ArrayList<Document> documents = new ArrayList<>();
+    private String readLine(String prompt) {
+        System.out.print(prompt);
+        return scanner.nextLine().trim();
+    }
 
-        System.out.println("================================");
-        System.out.println(" DOCUMENT MANAGEMENT SYSTEM");
-        System.out.println("================================");
-
-        System.out.print("Enter your name: ");
-        String name = sc.nextLine().trim();
-
-        if (name.isEmpty()) {
-            name = "User";
+    private char[] readPassword(String prompt) {
+        Console console = System.console();
+        if (console != null) {
+            char[] value = console.readPassword("%s", prompt);
+            return value == null ? new char[0] : value;
         }
+        System.out.print(prompt + "(input may be visible): ");
+        return scanner.nextLine().toCharArray();
+    }
 
-        User user = new User(name);
-        user.login();
-
-        int choice;
-
-        do {
-            System.out.println("\n========== DMS MENU ==========");
-            System.out.println("1. Upload Document");
-            System.out.println("2. View Documents");
-            System.out.println("3. Download Document");
-            System.out.println("4. Delete Document");
-            System.out.println("5. Exit");
-
-            choice = readInteger(sc, "\nEnter your choice: ");
-
-            switch (choice) {
-
-                // UPLOAD
-                case 1: {
-                    int id = readInteger(sc, "Enter Document ID: ");
-
-                    if (id <= 0) {
-                        System.out.println("Document ID must be greater than zero!");
-                        break;
-                    }
-
-                    boolean duplicate = false;
-                    for (Document d : documents) {
-                        if (d.id == id) {
-                            duplicate = true;
-                            break;
-                        }
-                    }
-
-                    if (duplicate) {
-                        System.out.println("ID already exists!");
-                        break;
-                    }
-
-                    JFileChooser chooser = new JFileChooser();
-                    int result = chooser.showOpenDialog(null);
-
-                    if (result == JFileChooser.APPROVE_OPTION) {
-                        File selectedFile = chooser.getSelectedFile();
-                        Document doc = DocumentFactory.createDocument(id, selectedFile);
-
-                        // Add the document only when the copy really succeeds.
-                        if (doc.upload()) {
-                            documents.add(doc);
-                        }
-                    } else {
-                        System.out.println("Upload cancelled!");
-                    }
-
-                    break;
-                }
-
-                // VIEW
-                case 2:
-                    if (documents.isEmpty()) {
-                        System.out.println("No documents available!");
-                    } else {
-                        System.out.println("\nUploaded Documents:");
-                        for (Document d : documents) {
-                            d.show();
-                        }
-                    }
-                    break;
-
-                // DOWNLOAD
-                case 3: {
-                    int downloadId = readInteger(sc, "Enter Document ID: ");
-                    boolean found = false;
-
-                    for (Document d : documents) {
-                        if (d.id == downloadId) {
-                            d.download();
-                            found = true;
-                            break;
-                        }
-                    }
-
-                    if (!found) {
-                        System.out.println("Document not found!");
-                    }
-                    break;
-                }
-
-                // DELETE
-                case 4: {
-                    int deleteId = readInteger(sc, "Enter Document ID: ");
-                    boolean deleted = false;
-                    Iterator<Document> iterator = documents.iterator();
-
-                    while (iterator.hasNext()) {
-                        Document d = iterator.next();
-
-                        if (d.id == deleteId) {
-                            if (d.file.delete()) {
-                                iterator.remove();
-                                deleted = true;
-                                System.out.println("Document deleted successfully!");
-                            } else {
-                                System.out.println("Unable to delete file!");
-                            }
-                            break;
-                        }
-                    }
-
-                    if (!deleted) {
-                        System.out.println("Document not found or could not be deleted!");
-                    }
-                    break;
-                }
-
-                // EXIT
-                case 5:
-                    System.out.println("\nThank you for using DMS!");
-                    break;
-
-                default:
-                    System.out.println("Invalid choice!");
-            }
-
-        } while (choice != 5);
-
-        sc.close();
+    private void printMenu() {
+        System.out.println("\n========== DMS MENU ==========");
+        System.out.println("1. Upload Document");
+        System.out.println("2. View My Documents");
+        System.out.println("3. Download Document");
+        System.out.println("4. Delete Document");
+        System.out.println("5. Logout");
     }
 }
