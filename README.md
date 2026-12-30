@@ -78,3 +78,7 @@ GitHub Actions compiles the application and runs the lightweight test class usin
 - Password hashing and basic authentication concepts.
 - Input validation and per-user access checks.
 - Automated compilation and regression checks.
+
+## Search Keywords
+
+java, document-management-system, file-management, swing, authentication, password-hashing, pbkdf2, object-oriented-programming, software-engineering, java-project, github-actions, continuous-integration
