@@ -3,7 +3,6 @@ import java.util.Iterator;
 import java.util.Scanner;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import javax.swing.JFileChooser;
 
