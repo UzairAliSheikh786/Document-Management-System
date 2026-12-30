@@ -132,7 +132,7 @@ public class DMSMain {
             char[] password = readPassword("Password: ");
             try {
                 if (choice == 1) {
-                    if (users.containsKey(userKey(username))) {
+                    if (users.containsKey(userKey(username) + ".salt")) {
                         System.out.println("That username already exists.");
                         continue;
                     }
