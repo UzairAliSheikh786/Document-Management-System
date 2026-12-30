@@ -1,5 +1,7 @@
 # Document Management System (Java)
 
+[![Java CI](https://github.com/UzairAliSheikh786/Document-Management-System/actions/workflows/java-ci.yml/badge.svg)](https://github.com/UzairAliSheikh786/Document-Management-System/actions/workflows/java-ci.yml)
+
 A Java-based document management application that lets a user select, upload, view, download, and delete documents. It demonstrates basic Object-Oriented Programming (OOP), file handling, and a simple static Factory pattern.
 
 ## Features
