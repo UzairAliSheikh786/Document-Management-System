@@ -1,5 +1,6 @@
-# Java build output
 *.class
-
-# Application uploads (may contain personal documents)
+DMS_Data/
 DMS_Uploads/
+.env
+.env.*
+!.env.example
