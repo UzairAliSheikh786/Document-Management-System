@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  compile:
+  compile-and-test:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -18,5 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Compile application
-        run: javac DMSMain.java
+      - name: Compile application and tests
+        run: javac DMSMain.java DMSMainTest.java
+      - name: Run tests
+        run: java DMSMainTest
