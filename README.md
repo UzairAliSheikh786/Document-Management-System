@@ -1,77 +1,80 @@
 # Document Management System (Java)
 
-[![Java CI](https://github.com/UzairAliSheikh786/Document-Management-System/actions/workflows/java-ci.yml/badge.svg)](https://github.com/UzairAliSheikh786/Document-Management-System/actions/workflows/java-ci.yml)
-
-A Java-based document management application that lets a user select, upload, view, download, and delete documents. It demonstrates basic Object-Oriented Programming (OOP), file handling, and a simple static Factory pattern.
+A local desktop-assisted document management application built with Java 17. This project is part of my Software Engineering learning journey and demonstrates object-oriented design, file handling, local persistence, authentication fundamentals, and automated checks.
 
 ## Features
 
-- Select a local file and copy it into the `DMS_Uploads` folder
-- View documents uploaded during the current application session
-- Download an uploaded document to a user-selected location
-- Delete an uploaded document
-- Reject invalid menu input and non-positive document IDs
-- Prevent accidental overwrite of existing upload and download files
-
-## Technologies
-
-- Java (JDK 8 or later)
-- Swing `JFileChooser` for file selection
-- Java NIO file operations
-- OOP concepts: classes, objects, and encapsulation basics
-- Simple Factory pattern for creating `Document` objects
-
-## Project Structure
-
-```text
-Document-Management-System/
-├── DMSMain.java
-├── README.md
-└── .gitignore
-```
+- Account registration and login.
+- Password hashing with PBKDF2-HMAC-SHA256 and a unique random salt per account.
+- Upload, list, download, and delete documents.
+- Per-account document ownership checks.
+- Persistent account hashes and document metadata.
+- File-size validation (maximum 25 MB).
+- Protection against accidental overwrite during download.
+- Dependency-free automated checks for username validation and password hashing.
 
 ## Requirements
 
-- JDK 8 or later
-- A desktop environment that supports Swing dialogs
+- Java Development Kit (JDK) 17 or later.
+- A desktop environment for file selection dialogs.
 
-> Note: The menu runs in the terminal, while file selection and save dialogs use Swing. This application is therefore a console-driven desktop program, not a fully terminal-only application.
+## Run
 
-## Run Locally
-
-Clone the repository:
+Clone the repository and open a terminal in the project folder:
 
 ```bash
-git clone https://github.com/UzairAliSheikh786/Document-Management-System.git
-cd Document-Management-System
-```
-
-Compile and run:
-
-```bash
-javac DMSMain.java
+javac DMSMain.java DMSMainTest.java
+java DMSMainTest
 java DMSMain
 ```
 
-Uploaded files are stored in the `DMS_Uploads` directory created beside the application.
+On first launch, register an account, then log in. Use the menu to manage documents.
 
-## Design Pattern
+## Storage
 
-The `DocumentFactory` class centralizes the creation of `Document` objects through a static factory method. This is a simple/static factory approach; it should not be confused with the GoF Factory Method pattern, which relies on subclassing or polymorphic factory methods.
+The application creates this local data directory at runtime:
 
-## Current Limitations
+```text
+DMS_Data/
+├── users.properties
+├── documents.properties
+└── documents/
+    ├── 1.blob
+    └── ...
+```
 
-- The document list is kept in memory and is cleared when the application exits.
-- Previously uploaded files remain in `DMS_Uploads`, but the application does not reload their metadata on startup.
-- The welcome message is not a real login or authentication system.
-- There are no automated unit tests yet.
+The original document names and metadata are stored separately from document contents. Passwords are not stored in plaintext; PBKDF2 hashes and salts are stored locally.
 
-## Author
+## Security and limitations
 
-**Uzair Ali Sheikh**
+This is an educational, single-machine application—not a production document-management service.
 
-[GitHub Profile](https://github.com/UzairAliSheikh786)
+- It does not provide network access, multi-device synchronization, administrator roles, account recovery, or centralized identity management.
+- The local data directory is protected only by the operating system account and filesystem permissions. Do not share it with untrusted users.
+- Password hashing does not encrypt stored documents. Use full-disk encryption and trusted backups where appropriate.
+- File type validation, malware scanning, audit logging, rate limiting, and formal security review are not implemented.
+- The application relies on a graphical file chooser for upload and download.
+- Keep the `DMS_Data/` folder private. Never commit real documents or account data.
 
----
+## Project structure
 
-This project was developed for Software Engineering coursework and learning purposes.
+```text
+Document-Management-System/
+├── .github/workflows/java-ci.yml
+├── .gitignore
+├── DMSMain.java
+├── DMSMainTest.java
+└── README.md
+```
+
+## CI
+
+GitHub Actions compiles the application and runs the lightweight test class using Java 17 on pushes and pull requests to `main`, and can also be started manually.
+
+## Learning outcomes
+
+- Java classes, methods, collections, and exception handling.
+- Local file operations and persistent metadata.
+- Password hashing and basic authentication concepts.
+- Input validation and per-user access checks.
+- Automated compilation and regression checks.
