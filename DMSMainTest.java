@@ -34,8 +34,8 @@ public class DMSMainTest {
         char[] otherPassword = "different-password".toCharArray();
         byte[] other = DMSMain.hashPassword(otherPassword, salt);
         check(!MessageDigest.isEqual(first, other), "different passwords produced same hash");
-        Arrays.fill(password, '\\0');
-        Arrays.fill(otherPassword, '\\0');
+        Arrays.fill(password, (char) 0);
+        Arrays.fill(otherPassword, (char) 0);
     }
 
     private static void check(boolean condition, String message) {
