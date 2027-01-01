@@ -191,6 +191,19 @@ public class DMSMain {
         return username != null && username.matches("[A-Za-z0-9_.-]{3,32}");
     }
 
+    static void removeDocumentMetadata(Properties metadata, int documentId) {
+        String prefix = "doc." + documentId + ".";
+        List<String> keysToRemove = new ArrayList<>();
+        for (String key : metadata.stringPropertyNames()) {
+            if (key.startsWith(prefix)) {
+                keysToRemove.add(key);
+            }
+        }
+        for (String key : keysToRemove) {
+            metadata.remove(key);
+        }
+    }
+
     private static String userKey(String username) {
         return "user." + username;
     }
@@ -307,8 +320,7 @@ public class DMSMain {
         Path storedFile = documentPath(id);
         try {
             Files.deleteIfExists(storedFile);
-            String prefix = "doc." + id + ".";
-            documents.stringPropertyNames().removeIf(key -> key.startsWith(prefix));
+            removeDocumentMetadata(documents, id);
             saveDocuments();
             System.out.println("Document deleted.");
         } catch (IOException e) {
