@@ -81,4 +81,4 @@ GitHub Actions compiles the application and runs the lightweight test class usin
 
 ## Search Keywords
 
-java, document-management-system, file-management, swing, authentication, password-hashing, pbkdf2, object-oriented-programming, software-engineering, java-project, github-actions, continuous-integration
+java, document-management-system, document-management, file-management, file-storage, file-upload, file-download, file-deletion, java-swing, desktop-application, java-17, object-oriented-programming, oop, encapsulation, abstraction, authentication, user-registration, user-login, password-hashing, pbkdf2-hmac-sha256, secure-password-storage, salt-generation, access-control, document-ownership, metadata-management, local-persistence, properties-file, input-validation, file-size-validation, exception-handling, java-io, java-nio, automated-testing, dependency-free-tests, github-actions, continuous-integration

@@ -1,11 +1,13 @@
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Properties;
 
 /** Lightweight dependency-free checks for the DMS core helpers. */
 public class DMSMainTest {
     public static void main(String[] args) throws Exception {
         testUsernameValidation();
         testPasswordHashing();
+        testDocumentMetadataRemoval();
         System.out.println("All DMS tests passed.");
     }
 
@@ -36,6 +38,27 @@ public class DMSMainTest {
         check(!MessageDigest.isEqual(first, other), "different passwords produced same hash");
         Arrays.fill(password, (char) 0);
         Arrays.fill(otherPassword, (char) 0);
+    }
+
+    private static void testDocumentMetadataRemoval() {
+        Properties metadata = new Properties();
+        metadata.setProperty("doc.7.name", "report.pdf");
+        metadata.setProperty("doc.7.owner", "uzair");
+        metadata.setProperty("doc.7.size", "1024");
+        metadata.setProperty("doc.7.uploadedAt", "2027-01-01T00:00:00Z");
+        metadata.setProperty("doc.8.name", "notes.txt");
+        metadata.setProperty("doc.8.owner", "another-user");
+
+        DMSMain.removeDocumentMetadata(metadata, 7);
+
+        check(!metadata.containsKey("doc.7.name"), "document name metadata was not removed");
+        check(!metadata.containsKey("doc.7.owner"), "document owner metadata was not removed");
+        check(!metadata.containsKey("doc.7.size"), "document size metadata was not removed");
+        check(!metadata.containsKey("doc.7.uploadedAt"), "document timestamp metadata was not removed");
+        check("notes.txt".equals(metadata.getProperty("doc.8.name")),
+                "removing one document changed another document");
+        check("another-user".equals(metadata.getProperty("doc.8.owner")),
+                "another document owner metadata was changed");
     }
 
     private static void check(boolean condition, String message) {
