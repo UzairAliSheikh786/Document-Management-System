@@ -5,7 +5,7 @@ A local desktop-assisted document management application built with Java 17. Thi
 ## Features
 
 - Account registration and login.
-- Password hashing with PBKDF2-HMAC-SHA256 and a unique random salt per account.
+- Password hashing with PBKDF2-HMAC-SHA256 (600,000 iterations) and a unique random salt per account.
 - Upload, list, download, and delete documents.
 - Per-account document ownership checks.
 - Persistent account hashes and document metadata.
