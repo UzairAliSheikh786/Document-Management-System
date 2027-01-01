@@ -37,7 +37,7 @@ public class DMSMain {
     private static final Path USERS_FILE = DATA_DIR.resolve("users.properties");
     private static final Path DOCUMENTS_FILE = DATA_DIR.resolve("documents.properties");
 
-    private static final int PBKDF2_ITERATIONS = 120_000;
+    private static final int PBKDF2_ITERATIONS = 600_000;
     private static final int SALT_LENGTH = 16;
     private static final int HASH_LENGTH = 32;
     private static final long MAX_FILE_SIZE = 25L * 1024L * 1024L;
